@@ -23,8 +23,9 @@ function walkAndAdd(zip: JSZip, currentDir: string, relativeBase = '') {
   for (const entry of entries) {
     if (entry.isDirectory()) {
       if (EXCLUDED_DIRS.has(entry.name)) continue;
-      const nextDir = path.join(currentDir, entry.name);
       const nextRel = relativeBase ? `${relativeBase}/${entry.name}` : entry.name;
+      if (nextRel === 'public/assets/aistudio') continue;
+      const nextDir = path.join(currentDir, entry.name);
       walkAndAdd(zip, nextDir, nextRel);
     } else if (entry.isFile()) {
       if (EXCLUDED_FILES.has(entry.name)) continue;
