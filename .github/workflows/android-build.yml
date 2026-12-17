@@ -1,0 +1,63 @@
+name: Nimbus Android APK Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        required: true
+        type: string
+      project_path:
+        required: false
+        default: "android-app"
+        type: string
+      build_variant:
+        required: false
+        default: "assembleDebug"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Build Android APK
+        env:
+          PROJECT_PATH: ${{ inputs.project_path }}
+          BUILD_VARIANT: ${{ inputs.build_variant }}
+        run: |
+          set -euo pipefail
+          if [[ "$PROJECT_PATH" == *".."* || "$PROJECT_PATH" == /* ]]; then
+            exit 1
+          fi
+          cd "$PROJECT_PATH"
+          if [[ ! -f gradlew ]]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x gradlew
+          case "$BUILD_VARIANT" in
+            assembleDebug|assembleRelease|testDebugUnitTest|lintDebug)
+              ./gradlew "$BUILD_VARIANT" --no-daemon --stacktrace
+              ;;
+            *)
+              echo "Unsupported build_variant" >&2
+              exit 1
+              ;;
+          esac
+      - name: Upload APK and build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nimbus-android-apk-${{ inputs.job_id }}
+          path: |
+            ${{ inputs.project_path }}/app/build/outputs/apk/**/*.apk
+            ${{ inputs.project_path }}/app/build/reports/
+          retention-days: 5

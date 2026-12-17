@@ -1,0 +1,55 @@
+name: Nimbus Java Execution
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        required: true
+        type: string
+      target_path:
+        required: false
+        default: "."
+        type: string
+      main_class:
+        required: false
+        default: "Main"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  java-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - name: Compile and run Java
+        env:
+          TARGET_PATH: ${{ inputs.target_path }}
+          MAIN_CLASS: ${{ inputs.main_class }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.nimbus-output"
+          if [[ "$TARGET_PATH" == *".."* || "$TARGET_PATH" == /* ]]; then
+            exit 1
+          fi
+          cd "$TARGET_PATH"
+          if [[ -f gradlew ]]; then
+            chmod +x gradlew
+            ./gradlew build test 2>&1 | tee "$GITHUB_WORKSPACE/.nimbus-output/java.log"
+          else
+            mkdir -p build
+            javac -d build $(find . -name "*.java")
+            java -cp build "$MAIN_CLASS" 2>&1 | tee "$GITHUB_WORKSPACE/.nimbus-output/java.log"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nimbus-java-${{ inputs.job_id }}
+          path: .nimbus-output/
+          retention-days: 3

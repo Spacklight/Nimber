@@ -1,0 +1,59 @@
+name: Nimbus ZIP Archive Utility
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        required: true
+        type: string
+      operation:
+        required: true
+        default: "pack"
+        type: string
+      target_path:
+        required: false
+        default: "."
+        type: string
+      archive_name:
+        required: false
+        default: "archive.zip"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  zip-task:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute ZIP operation
+        env:
+          TARGET_PATH: ${{ inputs.target_path }}
+          OPERATION: ${{ inputs.operation }}
+          ARCHIVE_NAME: ${{ inputs.archive_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.nimbus-output"
+          if [[ "$TARGET_PATH" == *".."* || "$TARGET_PATH" == /* || "$ARCHIVE_NAME" == *".."* || "$ARCHIVE_NAME" == /* ]]; then
+            exit 1
+          fi
+          case "$OPERATION" in
+            pack)
+              zip -r "$GITHUB_WORKSPACE/.nimbus-output/$ARCHIVE_NAME" "$TARGET_PATH" -x "*/.git/*" "*/node_modules/*"
+              ;;
+            unpack)
+              unzip -o "$TARGET_PATH" -d "$GITHUB_WORKSPACE/.nimbus-output/extracted"
+              ;;
+            *)
+              echo "Unsupported ZIP operation" >&2
+              exit 1
+              ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nimbus-zip-${{ inputs.job_id }}
+          path: .nimbus-output/
+          retention-days: 3

@@ -1,0 +1,6 @@
+{
+  "name": "Nimbus OS",
+  "description": "Private single-owner browser operating system hosted on Cloudflare Workers and D1 with remote GitHub Actions execution and Android build capabilities.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,61 @@
+name: Nimbus Python Execution
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        required: true
+        type: string
+      target_path:
+        required: false
+        default: "."
+        type: string
+      entrypoint:
+        required: false
+        default: "main.py"
+        type: string
+      run_tests:
+        required: false
+        default: "false"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  python-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Execute Python project
+        env:
+          NIMBUS_JOB_ID: ${{ inputs.job_id }}
+          TARGET_PATH: ${{ inputs.target_path }}
+          ENTRYPOINT: ${{ inputs.entrypoint }}
+          RUN_TESTS: ${{ inputs.run_tests }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.nimbus-output"
+          if [[ "$TARGET_PATH" == *".."* || "$TARGET_PATH" == /* || "$ENTRYPOINT" == *".."* || "$ENTRYPOINT" == /* ]]; then
+            echo "Unsafe path rejected" >&2
+            exit 1
+          fi
+          cd "$TARGET_PATH"
+          if [[ -f requirements.txt ]]; then
+            pip install --no-cache-dir -r requirements.txt
+          fi
+          if [[ "$RUN_TESTS" == "true" ]]; then
+            python -m unittest discover 2>&1 | tee "$GITHUB_WORKSPACE/.nimbus-output/python.log"
+          else
+            python "$ENTRYPOINT" 2>&1 | tee "$GITHUB_WORKSPACE/.nimbus-output/python.log"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nimbus-python-${{ inputs.job_id }}
+          path: .nimbus-output/
+          retention-days: 3

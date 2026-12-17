@@ -1,0 +1,84 @@
+name: Nimbus General Command Execution
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Nimbus OS Job ID"
+        required: true
+        type: string
+      target_path:
+        description: "Project directory inside repository"
+        required: false
+        default: "."
+        type: string
+      task_type:
+        description: "Bounded execution preset (info, tree, build, test)"
+        required: true
+        default: "info"
+        type: string
+      custom_script:
+        description: "Optional relative script path inside target_path"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  execute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate and run isolated task
+        env:
+          NIMBUS_JOB_ID: ${{ inputs.job_id }}
+          TARGET_PATH: ${{ inputs.target_path }}
+          TASK_TYPE: ${{ inputs.task_type }}
+          CUSTOM_SCRIPT: ${{ inputs.custom_script }}
+        run: |
+          set -euo pipefail
+          mkdir -p .nimbus-output
+          if [[ "$TARGET_PATH" == *".."* || "$TARGET_PATH" == /* ]]; then
+            echo "Rejected unsafe target_path" >&2
+            exit 1
+          fi
+          WORKDIR="${TARGET_PATH:-.}"
+          cd "$WORKDIR"
+          {
+            echo "=== Nimbus OS Temporary Runner ==="
+            echo "Job ID: $NIMBUS_JOB_ID"
+            echo "Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "Runner OS: $(uname -srm)"
+            case "$TASK_TYPE" in
+              info)
+                ls -la
+                ;;
+              tree)
+                find . -maxdepth 3 -not -path '*/.*'
+                ;;
+              script)
+                if [[ -z "$CUSTOM_SCRIPT" || "$CUSTOM_SCRIPT" == *".."* || "$CUSTOM_SCRIPT" == /* ]]; then
+                  echo "Invalid custom_script path" >&2
+                  exit 1
+                fi
+                bash "$CUSTOM_SCRIPT"
+                ;;
+              *)
+                echo "Unsupported task_type: $TASK_TYPE" >&2
+                exit 1
+                ;;
+            esac
+          } 2>&1 | tee "$GITHUB_WORKSPACE/.nimbus-output/execution.log"
+
+      - name: Upload execution output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nimbus-job-${{ inputs.job_id }}
+          path: .nimbus-output/
+          retention-days: 3

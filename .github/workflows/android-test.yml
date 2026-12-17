@@ -1,0 +1,49 @@
+name: Nimbus Android Emulator Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        required: true
+        type: string
+      project_path:
+        required: false
+        default: "android-app"
+        type: string
+      api_level:
+        required: false
+        default: "34"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-test:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Run unit and instrumented emulator tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          working-directory: ${{ inputs.project_path }}
+          script: ./gradlew connectedDebugAndroidTest
+      - name: Upload test reports and logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nimbus-android-test-${{ inputs.job_id }}
+          path: |
+            ${{ inputs.project_path }}/app/build/reports/androidTests/
+            ${{ inputs.project_path }}/app/build/outputs/androidTest-results/
+          retention-days: 5

@@ -1,0 +1,54 @@
+name: Nimbus C/C++ Execution
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        required: true
+        type: string
+      target_path:
+        required: false
+        default: "."
+        type: string
+      source_file:
+        required: false
+        default: "main.cpp"
+        type: string
+      compiler:
+        required: false
+        default: "g++"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  cpp-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run C/C++
+        env:
+          TARGET_PATH: ${{ inputs.target_path }}
+          SOURCE_FILE: ${{ inputs.source_file }}
+          COMPILER: ${{ inputs.compiler }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.nimbus-output"
+          if [[ "$TARGET_PATH" == *".."* || "$TARGET_PATH" == /* || "$SOURCE_FILE" == *".."* || "$SOURCE_FILE" == /* ]]; then
+            exit 1
+          fi
+          cd "$TARGET_PATH"
+          case "$COMPILER" in
+            g++) g++ -std=c++20 -O2 -Wall -Wextra "$SOURCE_FILE" -o "$GITHUB_WORKSPACE/.nimbus-output/a.out" ;;
+            gcc) gcc -std=c17 -O2 -Wall -Wextra "$SOURCE_FILE" -o "$GITHUB_WORKSPACE/.nimbus-output/a.out" ;;
+            *) echo "Unsupported compiler" >&2; exit 1 ;;
+          esac
+          "$GITHUB_WORKSPACE/.nimbus-output/a.out" 2>&1 | tee "$GITHUB_WORKSPACE/.nimbus-output/cpp.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nimbus-cpp-${{ inputs.job_id }}
+          path: .nimbus-output/
+          retention-days: 3
